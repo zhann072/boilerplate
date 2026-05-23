@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.function.Executable;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -37,9 +38,13 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import java.net.URI;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -73,14 +78,13 @@ class UserControllerTest {
         @Test
         @DisplayName("Happy path")
         void given_whenList_thenAssertBody() {
-            // Given
             Page<User> page = new PageImpl<>(List.of(user));
             when(userService.findAll(any(UserCriteria.class), any(PaginationCriteria.class)))
                 .thenReturn(page);
-            // When
+
             ResponseEntity<UsersPaginationResponse> response = userController.list(roles, null,
-                null, null, null, null, null, null, null, null);
-            // Then
+                null, null, null, null, null, null, null, null, null);
+
             assertNotNull(response);
             assertEquals(HttpStatus.OK, response.getStatusCode());
             assertNotNull(response.getBody());
@@ -94,13 +98,43 @@ class UserControllerTest {
         }
 
         @Test
+        @DisplayName("When e-mail activation filter is provided then pass it to criteria")
+        void givenEmailActivationFilter_whenList_thenPassCriteriaToService() {
+            Page<User> page = new PageImpl<>(List.of(user));
+            ArgumentCaptor<UserCriteria> criteriaCaptor = ArgumentCaptor.forClass(UserCriteria.class);
+            when(userService.findAll(any(UserCriteria.class), any(PaginationCriteria.class)))
+                .thenReturn(page);
+
+            userController.list(roles, null, null, null, true, null,
+                null, null, null, null, null);
+
+            verify(userService).findAll(criteriaCaptor.capture(), any(PaginationCriteria.class));
+            assertEquals(Boolean.TRUE, criteriaCaptor.getValue().getIsEmailActivated());
+        }
+
+        @Test
+        @DisplayName("When e-mail verified sort column is provided then pass it to pagination")
+        void givenEmailVerifiedAtSort_whenList_thenPassPaginationToService() {
+            Page<User> page = new PageImpl<>(List.of(user));
+            ArgumentCaptor<PaginationCriteria> paginationCaptor = ArgumentCaptor.forClass(PaginationCriteria.class);
+            when(userService.findAll(any(UserCriteria.class), any(PaginationCriteria.class)))
+                .thenReturn(page);
+
+            userController.list(roles, null, null, null, null, null,
+                null, null, null, "emailVerifiedAt", "desc");
+
+            verify(userService).findAll(any(UserCriteria.class), paginationCaptor.capture());
+            assertEquals("emailVerifiedAt", paginationCaptor.getValue().getSortBy());
+            assertEquals("desc", paginationCaptor.getValue().getSort());
+        }
+
+        @Test
         @DisplayName("When invalid sortBy parameter then throw BadRequestException")
         void given_whenInvalidSortColumn_thenThrowBadRequestException() {
-            // When
             Executable executable = () -> userController.list(roles, null,
                 null, null, null, null, null, null,
-                "invalid", null);
-            // Then
+                "invalid", null, null);
+
             assertThrows(BadRequestException.class, executable);
             assertEquals(messageSourceService.get("invalid_sort_column"),
                 assertThrows(BadRequestException.class, executable).getMessage());
@@ -113,12 +147,11 @@ class UserControllerTest {
         @Test
         @DisplayName("Happy path")
         void given_whenCreate_thenAssertBody() throws BindException {
-            // Given
             CreateUserRequest request = Instancio.create(CreateUserRequest.class);
             when(userService.create(request)).thenReturn(user);
-            // When
+
             ResponseEntity<URI> response = userController.create(request);
-            // Then
+
             assertNotNull(response);
             assertNull(response.getBody());
             assertNotNull(response.getHeaders());
@@ -129,13 +162,12 @@ class UserControllerTest {
         @Test
         @DisplayName("When invalid body parameter then throw BindException")
         void given_whenInvalidBody_thenThrowBindException() throws BindException {
-            // Given
             CreateUserRequest request = Instancio.create(CreateUserRequest.class);
             BindingResult bindingResult = new BeanPropertyBindingResult(request, "request");
             when(userService.create(request)).thenThrow(new BindException(bindingResult));
-            // When
+
             Executable executable = () -> userController.create(request);
-            // Then
+
             assertThrows(BindException.class, executable);
         }
     }
@@ -146,11 +178,10 @@ class UserControllerTest {
         @Test
         @DisplayName("Happy path")
         void given_whenShow_thenAssertBody() {
-            // Given
             when(userService.findById(user.getId().toString())).thenReturn(user);
-            // When
+
             ResponseEntity<UserResponse> response = userController.show(user.getId().toString());
-            // Then
+
             assertNotNull(response);
             assertNotNull(response.getBody());
             assertEquals(HttpStatus.OK, response.getStatusCode());
@@ -162,11 +193,10 @@ class UserControllerTest {
         @Test
         @DisplayName("When user not found then throw NotFoundException")
         void given_whenUserNotFound_thenThrowNotFoundException() {
-            // Given
             when(userService.findById(user.getId().toString())).thenThrow(new NotFoundException());
-            // When
+
             Executable executable = () -> userController.show(user.getId().toString());
-            // Then
+
             assertThrows(NotFoundException.class, executable);
         }
     }
@@ -177,12 +207,11 @@ class UserControllerTest {
         @Test
         @DisplayName("Happy path")
         void given_whenUpdate_thenAssertBody() throws BindException {
-            // Given
             UpdateUserRequest request = Instancio.create(UpdateUserRequest.class);
             when(userService.update(user.getId().toString(), request)).thenReturn(user);
-            // When
+
             ResponseEntity<UserResponse> response = userController.update(user.getId().toString(), request);
-            // Then
+
             assertNotNull(response);
             assertNotNull(response.getBody());
             assertEquals(HttpStatus.OK, response.getStatusCode());
@@ -194,25 +223,23 @@ class UserControllerTest {
         @Test
         @DisplayName("When user not found then throw NotFoundException")
         void given_whenUserNotFound_thenThrowNotFoundException() throws BindException {
-            // Given
             UpdateUserRequest request = Instancio.create(UpdateUserRequest.class);
             when(userService.update(user.getId().toString(), request)).thenThrow(new NotFoundException());
-            // When
+
             Executable executable = () -> userController.update(user.getId().toString(), request);
-            // Then
+
             assertThrows(NotFoundException.class, executable);
         }
 
         @Test
         @DisplayName("When invalid body parameter then throw BindException")
         void given_whenInvalidBody_thenThrowBindException() throws BindException {
-            // Given
             UpdateUserRequest request = Instancio.create(UpdateUserRequest.class);
             BindingResult bindingResult = new BeanPropertyBindingResult(request, "request");
             when(userService.update(user.getId().toString(), request)).thenThrow(new BindException(bindingResult));
-            // When
+
             Executable executable = () -> userController.update(user.getId().toString(), request);
-            // Then
+
             assertThrows(BindException.class, executable);
         }
     }
@@ -223,9 +250,8 @@ class UserControllerTest {
         @Test
         @DisplayName("Happy path")
         void given_whenDelete_thenAssertBody() {
-            // When
             ResponseEntity<Void> response = userController.delete(user.getId().toString());
-            // Then
+
             assertNotNull(response);
             assertNull(response.getBody());
             assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
@@ -234,11 +260,10 @@ class UserControllerTest {
         @Test
         @DisplayName("When user not found then throw NotFoundException")
         void given_whenUserNotFound_thenThrowNotFoundException() {
-            // Given
             doThrow(new NotFoundException()).when(userService).delete(user.getId().toString());
-            // When
+
             Executable executable = () -> userController.delete(user.getId().toString());
-            // Then
+
             assertThrows(NotFoundException.class, executable);
         }
     }

@@ -56,6 +56,14 @@ public final class UserFilterSpecification implements Specification<User> {
             );
         }
 
+        if (criteria.getIsEmailActivated() != null) {
+            if (criteria.getIsEmailActivated()) {
+                predicates.add(builder.isNotNull(root.get("emailVerifiedAt")));
+            } else {
+                predicates.add(builder.isNull(root.get("emailVerifiedAt")));
+            }
+        }
+
         if (criteria.getIsBlocked() != null) {
             if (criteria.getIsBlocked()) {
                 predicates.add(builder.isNotNull(root.get("blockedAt")));

@@ -51,8 +51,8 @@ import static com.mewebstudio.javaspringbootboilerplate.util.Constants.SECURITY_
 @RequestMapping("/admin/users")
 @Tag(name = "101. Admin - Users", description = "Admin - Users API")
 public class UserController extends AbstractBaseController {
-    private static final String[] SORT_COLUMNS = new String[]{"id", "email", "name", "lastName", "blockedAt",
-        "createdAt", "updatedAt"};
+    private static final String[] SORT_COLUMNS = new String[]{"id", "email", "name", "lastName", "emailVerifiedAt",
+        "blockedAt", "createdAt", "updatedAt"};
 
     private final UserService userService;
 
@@ -100,6 +100,8 @@ public class UserController extends AbstractBaseController {
         @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) final LocalDateTime createdAtEnd,
         @Parameter(name = "isAvatar", description = "Is avatar?", example = "true")
         @RequestParam(required = false) final Boolean isAvatar,
+        @Parameter(name = "isEmailActivated", description = "Is e-mail verified?", example = "true")
+        @RequestParam(required = false) final Boolean isEmailActivated,
         @Parameter(name = "isBlocked", description = "Is blocked?", example = "true")
         @RequestParam(required = false) final Boolean isBlocked,
         @Parameter(name = "q", description = "Search keyword", example = "lorem")
@@ -110,8 +112,8 @@ public class UserController extends AbstractBaseController {
         @RequestParam(defaultValue = "${spring.data.web.pageable.default-page-size}",
             required = false) final Integer size,
         @Parameter(name = "sortBy", description = "Sort by column", example = "createdAt",
-            schema = @Schema(type = "String", allowableValues = {"id", "email", "name", "lastName", "blockedAt",
-                "createdAt", "updatedAt"}))
+            schema = @Schema(type = "String", allowableValues = {"id", "email", "name", "lastName", "emailVerifiedAt",
+                "blockedAt", "createdAt", "updatedAt"}))
         @RequestParam(defaultValue = "createdAt", required = false) final String sortBy,
         @Parameter(name = "sort", description = "Sort direction", schema = @Schema(type = "string",
             allowableValues = {"asc", "desc"}, defaultValue = "asc"))
@@ -126,6 +128,7 @@ public class UserController extends AbstractBaseController {
                 .createdAtStart(createdAtStart)
                 .createdAtEnd(createdAtEnd)
                 .isAvatar(isAvatar)
+                .isEmailActivated(isEmailActivated)
                 .isBlocked(isBlocked)
                 .q(q)
                 .build(),
@@ -256,7 +259,7 @@ public class UserController extends AbstractBaseController {
             ),
             @ApiResponse(
                 responseCode = "400",
-                description = "Bad request",
+                description = "Bad Request",
                 content = @Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ErrorResponse.class)
@@ -294,7 +297,9 @@ public class UserController extends AbstractBaseController {
         @Parameter(description = "Request body to user update", required = true)
         @RequestBody @Valid final UpdateUserRequest request
     ) throws BindException {
-        return ResponseEntity.ok(UserResponse.convert(userService.update(id, request)));
+        User user = userService.update(id, request);
+
+        return ResponseEntity.ok(UserResponse.convert(user));
     }
 
     @DeleteMapping("/{id}")
@@ -304,8 +309,7 @@ public class UserController extends AbstractBaseController {
         responses = {
             @ApiResponse(
                 responseCode = "204",
-                description = "Success operation",
-                content = @Content(schema = @Schema(hidden = true))
+                description = "Success operation"
             ),
             @ApiResponse(
                 responseCode = "401",
